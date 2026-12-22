@@ -72,4 +72,34 @@ void _contract(String name, DatabaseRepository Function() create) {
       expect(await db.getAll('empty'), isNull);
     });
   });
+
+  final implementations = <String, DatabaseRepository Function()>{
+    'mobile': () {
+      FlutterSecureStorage.setMockInitialValues({});
+      return mobile.SecureStorageDatabase();
+    },
+    'web': web.SecureStorageDatabase.new,
+  };
+  for (final MapEntry(key: name, value: create) in implementations.entries) {
+    test('$name: concurrent updates of one document keep all fields', () async {
+      final database = create();
+      await Future.wait([
+        for (var i = 0; i < 5; i++) database.update('c', 'x', {'f$i': i}),
+      ]);
+      expect(
+        await database.get('c', 'x'),
+        {for (var i = 0; i < 5; i++) 'f$i': i},
+      );
+    });
+
+    test('$name: a failed write does not block later ones', () async {
+      final database = create();
+      await expectLater(
+        database.set('c', 'x', {'bad': Object()}),
+        throwsA(anything),
+      );
+      await database.set('c', 'x', {'ok': true});
+      expect(await database.get('c', 'x'), {'ok': true});
+    });
+  }
 }

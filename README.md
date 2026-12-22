@@ -63,7 +63,7 @@ Add to your `pubspec.yaml`:
 ```yaml
 dependencies:
   ds_easy_db: ^1.1.1
-  ds_easy_db_secure_storage: ^2.1.0
+  ds_easy_db_secure_storage: ^2.1.1
 ```
 
 ### Platform-Specific Setup

@@ -24,6 +24,20 @@ class SecureStorageDatabase implements DatabaseRepository {
     await _key();
   }
 
+  Future<void> _lastWrite = Future<void>.value();
+
+  /// Runs [write] after all earlier writes finished.
+  ///
+  /// [update] reads, merges and writes in separate asynchronous steps. Two of
+  /// them running at once would both start from the old document, and the
+  /// second one would undo the first.
+  Future<void> _serialized(Future<void> Function() write) {
+    final result = _lastWrite.then((_) => write());
+    // A failed write is reported to its caller, not to the next one.
+    _lastWrite = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
   Future<SecretKey> _key() => _sessionKey ??= _cipher.newSecretKey();
 
   Future<String> _encrypt(String plainText) async {
@@ -85,9 +99,11 @@ class SecureStorageDatabase implements DatabaseRepository {
     String collection,
     String id,
     Map<String, dynamic> data,
-  ) async {
-    final encrypted = await _encrypt(_encode(_resolveServerTimestamps(data)));
-    _memoryData.putIfAbsent(collection, () => {})[id] = encrypted;
+  ) {
+    return _serialized(() async {
+      final encrypted = await _encrypt(_encode(_resolveServerTimestamps(data)));
+      _memoryData.putIfAbsent(collection, () => {})[id] = encrypted;
+    });
   }
 
   @override
@@ -95,12 +111,14 @@ class SecureStorageDatabase implements DatabaseRepository {
     String collection,
     String id,
     Map<String, dynamic> data,
-  ) async {
-    final existing = await get(collection, id) ?? <String, dynamic>{};
-    final encrypted = await _encrypt(
-      _encode({...existing, ..._resolveServerTimestamps(data)}),
-    );
-    _memoryData.putIfAbsent(collection, () => {})[id] = encrypted;
+  ) {
+    return _serialized(() async {
+      final existing = await get(collection, id) ?? <String, dynamic>{};
+      final encrypted = await _encrypt(
+        _encode({...existing, ..._resolveServerTimestamps(data)}),
+      );
+      _memoryData.putIfAbsent(collection, () => {})[id] = encrypted;
+    });
   }
 
   @override
@@ -140,8 +158,10 @@ class SecureStorageDatabase implements DatabaseRepository {
   }
 
   @override
-  Future<void> delete(String collection, String id) async {
-    _memoryData[collection]?.remove(id);
+  Future<void> delete(String collection, String id) {
+    return _serialized(() async {
+      _memoryData[collection]?.remove(id);
+    });
   }
 
   /// Returns the matching documents, each with its document id under `id`.

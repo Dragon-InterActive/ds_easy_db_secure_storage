@@ -1,3 +1,8 @@
+## 2.1.1
+
+* Fixed: when several `update` calls for one document ran at the same time, all
+  but one were lost. Writes run one after another now.
+
 ## 2.1.0
 
 * Fixed: using the database before `init()` threw a `LateInitializationError`
